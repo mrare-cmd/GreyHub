@@ -2346,7 +2346,7 @@ function loadDirectory(){
 var turnTo = null;
 var SITE_BY_URL = [[/HAP-Database/i, "pbs8"], [/greysteel-hampton-roads/i, "loanid"],
                    [/greysteel-topa/i, "topa"], [/greysteel-owner360/i, "owner360"], [/dc-lender-distress/i, "lenderdistress"],
-                   [/greysteel-marketiq/i, "marketiq"]];
+                   [/greysteel-marketiq/i, "marketiq"], [/mamf-deals/i, "mamfdeals"]];
 function siteOfUrl(u){
   for (var i = 0; i < SITE_BY_URL.length; i++) if (SITE_BY_URL[i][0].test(u || "")) return SITE_BY_URL[i][1];
   return null;
@@ -2502,6 +2502,7 @@ var TRACKED = [
   { id:"pbs8", name:"PBS8 Database" }, { id:"loanid", name:"LoanID" },
   { id:"topa", name:"TOPA Tracker" },  { id:"owner360", name:"Owner 360" },
   { id:"lenderdistress", name:"DC Lender Distress" }, { id:"marketiq", name:"MarketIQ" },
+  { id:"mamfdeals", name:"MAMF Deals" },
   { id:"greyhub", name:"GreyHub" }
 ];
 var TRACKED_ID = {};
