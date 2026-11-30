@@ -2562,6 +2562,7 @@ function shortDate(iso){
 function openAnalytics(){
   anx.classList.add("open");
   anxToolFetch = {};                       /* a failed longer window is tried again */
+  anxSort = { key:"lastMs", dir:-1 };       /* people open sorted by last seen, newest first */
   renderRange();
   loadAnalytics();
 }
@@ -2701,7 +2702,7 @@ function loadAnalytics(){
    longer history, and the only measure for tools that do not check in.
    Every table ends in a totals row. Sort and open rows survive the 30-second
    refresh because they live here, not in the DOM. */
-var anxLast = null, anxSort = { key:"minutes", dir:-1 }, anxOpenRows = {};
+var anxLast = null, anxSort = { key:"lastMs", dir:-1 }, anxOpenRows = {};
 
 /* "Exclude me": the viewer's own activity left out of every number. Remembered
    on this browser only; the data itself is untouched. */
