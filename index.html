@@ -2470,14 +2470,20 @@ document.getElementById("signOut").addEventListener("click", signOut);
 })();
 
 /* ================= analytics, behind the konami code =================
-   Up Up Down Down Left Right Left Right B A Enter. The sequence only opens
+   Type "mason" anywhere on the page (outside a text box), or the original
+   Up Up Down Down Left Right Left Right B A Enter. Either sequence only opens
    the panel; the Worker decides whether you may see anything, and answers
    403 to anyone not in ADMIN_EMAILS.
    ===================================================================== */
 var ANX_SEQ = ["ArrowUp","ArrowUp","ArrowDown","ArrowDown",
                "ArrowLeft","ArrowRight","ArrowLeft","ArrowRight",
                "KeyB","KeyA","Enter"];
+var ANX_WORD = ["KeyM","KeyA","KeyS","KeyO","KeyN"];
 var anxBuf = [], anxDays = 30;
+function anxEndsWith(seq){
+  var off = anxBuf.length - seq.length;
+  return off >= 0 && seq.every(function(c, i){ return anxBuf[off + i] === c; });
+}
 var anx = document.getElementById("anx");
 
 document.addEventListener("keydown", function(e){
@@ -2486,7 +2492,7 @@ document.addEventListener("keydown", function(e){
   var code = e.code === "NumpadEnter" ? "Enter" : e.code;
   anxBuf.push(code);
   if (anxBuf.length > ANX_SEQ.length) anxBuf = anxBuf.slice(-ANX_SEQ.length);
-  if (anxBuf.length === ANX_SEQ.length && anxBuf.every(function(c, i){ return c === ANX_SEQ[i]; })){
+  if (anxEndsWith(ANX_SEQ) || anxEndsWith(ANX_WORD)){
     anxBuf = [];
     openAnalytics();
   }
