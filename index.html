@@ -2573,11 +2573,15 @@ anx.addEventListener("click", function(e){ if (e.target === anx) closeAnalytics(
 function renderRange(){
   var wrap = document.getElementById("anxRange");
   wrap.innerHTML = "";
-  [7, 30, 90, 400].forEach(function(d){
+  [1, 7, 30, 90, 400].forEach(function(d){
     var b = document.createElement("button");
-    b.textContent = d === 400 ? "All" : d + "d";
+    b.textContent = d === 400 ? "All" : d === 1 ? "Today" : d + "d";
     if (d === anxDays) b.className = "on";
-    b.addEventListener("click", function(){ anxDays = d; renderRange(); loadAnalytics(); });
+    b.addEventListener("click", function(){
+      anxDays = d;
+      if (d <= 90) anxToolDays = d;         /* By tool follows the page's range; its own buttons still override */
+      renderRange(); loadAnalytics();
+    });
     wrap.appendChild(b);
   });
 }
@@ -2955,7 +2959,8 @@ function renderAnalytics(j, presence){
   var rows = j.rows || [];
   var tools = buildToolRows(rows, P), people = sortPeople(buildPeople(rows, P));
   var totMins;
-  var span = j.days >= 400 ? "all time" : "last " + j.days + " days";
+  var oneDay = j.days === 1;                /* "Today": since midnight UTC */
+  var span = j.days >= 400 ? "all time" : oneDay ? "today" : "last " + j.days + " days";
 
   /* ----- headline totals ----- */
   var onlineN = P ? P.online.length : 0;
@@ -2982,8 +2987,9 @@ function renderAnalytics(j, presence){
   if (P && P.online.length) h += '<div id="anxOnline">' + onlineHtml(P).replace('<h3>Online now</h3>', '') + '</div>';
 
   /* ----- daily chart ----- */
-  h += '<div class="ux-sec"><h3>Active time per day</h3><span class="hint">whole team \u00B7 hover a day for detail</span></div>' +
-       chartHtml(P, j);
+  if (!oneDay)                              /* one bar says nothing */
+    h += '<div class="ux-sec"><h3>Active time per day</h3><span class="hint">whole team \u00B7 hover a day for detail</span></div>' +
+         chartHtml(P, j);
 
   /* ----- by tool: today / 7 / 30 / 90 days, independent of the panel's range ----- */
   var TD = anxToolDays, toolNote = '', toolsLoading = false;
@@ -3051,6 +3057,8 @@ function renderAnalytics(j, presence){
   /* ----- by person ----- */
   var cols = [["email","Person","l"],["minutes","Active time"],["today","Today"],["week","Last 7 days"],
               ["days","Days used"],["actions","Actions"],["main","Main tool","l"],["lastMs","Last seen","l"]];
+  if (oneDay) cols = cols.filter(function(c){ return ["today","week","days"].indexOf(c[0]) < 0; });
+  var ncol = cols.length;
   var tips = { minutes:"Minutes any tool was open, visible and in use - two tools at once count once",
                today:"Active time since midnight UTC", week:"Active time over the last 7 days",
                days:"Days with any activity in the window", actions:"Logged events across every tool",
@@ -3063,7 +3071,7 @@ function renderAnalytics(j, presence){
          (tips[c[0]] ? ' title="' + esc(tips[c[0]]) + '"' : '') + '>' + c[1] + '</th>';
   });
   h += '</tr></thead><tbody>';
-  if (!people.length) h += '<tr><td colspan="8" class="anx-empty">Nothing recorded in this window.</td></tr>';
+  if (!people.length) h += '<tr><td colspan="' + ncol + '" class="anx-empty">Nothing recorded in this window.</td></tr>';
   var sum = { minutes:0, today:0, week:0, actions:0 };
   people.forEach(function(x){
     sum.minutes += x.minutes; sum.today += x.today; sum.week += x.week; sum.actions += x.actions;
@@ -3071,8 +3079,9 @@ function renderAnalytics(j, presence){
     h += '<tr class="person' + (open ? ' open' : '') + '" data-email="' + esc(x.email) + '">' +
          '<td class="nm" title="' + esc(x.email) + '">' + esc(x.auto ? autoName(x.email) : personName(x.email)) +
            (x.auto ? '<span class="sub">automated \u2014 not counted as a person</span>' : '') + '</td>' +
-         cell(x.minutes, fmtMins) + cell(x.today, fmtMins) + cell(x.week, fmtMins) +
-         cell(x.days, num) + cell(x.actions, num) +
+         cell(x.minutes, fmtMins) +
+         (oneDay ? '' : cell(x.today, fmtMins) + cell(x.week, fmtMins) + cell(x.days, num)) +
+         cell(x.actions, num) +
          '<td class="l">' + esc(x.main || '\u2014') + '</td>' +
          '<td class="ux-last">' + (x.lastMs ? esc(shortDate(new Date(x.lastMs).toISOString())) : '\u2014') +
            (x.lastAction ? '<span class="what">' + esc(prettyAction(x.lastAction)) + '</span>' : '') + '</td></tr>';
@@ -3080,7 +3089,7 @@ function renderAnalytics(j, presence){
       var per = TRACKED.filter(function(t){ return x.tdy[t.id]; }).map(function(t){ return { t:t, v:x.tdy[t.id] }; })
                        .sort(function(a, b){ return b.v.minutes - a.v.minutes || b.v.actions - a.v.actions; });
       var pm = Math.max.apply(null, per.map(function(q){ return q.v.minutes; }).concat([1]));
-      h += '<tr class="ux-detail"><td colspan="8"><span class="ux-when">Today</span>' + (per.length ? '<div class="ux-mini">' +
+      h += '<tr class="ux-detail"><td colspan="' + ncol + '"><span class="ux-when">Today</span>' + (per.length ? '<div class="ux-mini">' +
            per.map(function(q){
              return '<span class="t">' + esc(q.t.name) + '</span>' +
                     '<span class="b" style="width:' + (q.v.minutes ? Math.max(3, q.v.minutes / pm * 100) : 0) + '%"></span>' +
@@ -3090,8 +3099,9 @@ function renderAnalytics(j, presence){
     }
   });
   h += '<tr class="total"><td class="nm">' + humans.length + ' ' + (humans.length === 1 ? 'person' : 'people') + '</td>' +
-       '<td>' + fmtMins(sum.minutes) + '</td><td>' + fmtMins(sum.today) + '</td><td>' + fmtMins(sum.week) + '</td>' +
-       '<td>\u2014</td><td>' + num(sum.actions) + '</td><td class="l"></td><td class="l"></td></tr></tbody></table>';
+       '<td>' + fmtMins(sum.minutes) + '</td>' +
+       (oneDay ? '' : '<td>' + fmtMins(sum.today) + '</td><td>' + fmtMins(sum.week) + '</td><td>\u2014</td>') +
+       '<td>' + num(sum.actions) + '</td><td class="l"></td><td class="l"></td></tr></tbody></table>';
 
   /* ----- what the numbers mean ----- */
   h += '<div class="ux-defs">' +
