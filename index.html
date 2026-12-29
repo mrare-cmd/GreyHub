@@ -2803,17 +2803,20 @@ function titleish(t){
 }
 
 /* turn a raw action name into something readable in the Last seen column */
+function siteLabel(site){
+  return SITE_LABEL[site] || (TRACKED_ID[site] && TRACKED_ID[site].name) || titleish(site);
+}
 function prettyAction(a){
   if (!a) return "";
   if (a.indexOf("greyhub:click:") === 0)
     return "GreyHub \u2192 " + (TOOL_NAMES[a.slice(14)] || titleish(a.slice(14)));
   var i = a.indexOf(":");
-  if (i > 0 && SITE_LABEL[a.slice(0, i)])
-    return SITE_LABEL[a.slice(0, i)] + " \u00B7 " +
+  if (i > 0 && (SITE_LABEL[a.slice(0, i)] || TRACKED_ID[a.slice(0, i)]))
+    return siteLabel(a.slice(0, i)) + " \u00B7 " +
            a.slice(i + 1).split(":").join(" ").split("_").join(" ");
   if (a === "signin") return "Sign-in";
   var site = siteOf(a);
-  if (site) return SITE_LABEL[site] + " \u00B7 " + a.split("_").join(" ");
+  if (site) return siteLabel(site) + " \u00B7 " + a.split("_").join(" ");
   return a;
 }
 
@@ -3001,8 +3004,11 @@ document.getElementById("anxMe").addEventListener("click", function(){
    it; a longer one is fetched (and cached) on its own. */
 var anxToolDays = 30, anxToolFetch = {};
 try { var tdv = +localStorage.getItem("greyhub.anxToolDays"); if ([1, 7, 30, 90].indexOf(tdv) > -1) anxToolDays = tdv; } catch (e) {}
-function utcDay(ms){ return new Date(ms).toISOString().slice(0, 10); }
-function sinceDay(n){ return utcDay(Date.now() - (n - 1) * 86400000); }
+/* a day is an EASTERN calendar day, as the Worker files it (UTC until 2026-12-29) */
+function anxDay(ms){ return new Date(ms).toLocaleDateString("en-CA", { timeZone:"America/New_York" }); }
+function sinceDay(n){
+  return new Date(Date.parse(anxDay(Date.now()) + "T12:00:00Z") - (n - 1) * 86400000).toISOString().slice(0, 10);
+}
 /* the report cut to the last n days; null if the data has no daily detail */
 function sliceToDays(j, P, n){
   var since = sinceDay(n), ok = true;
@@ -3138,7 +3144,7 @@ function buildPeople(rows, P){
     return map[email] || (map[email] = { email:email, minutes:0, today:0, week:0, days:0, actions:0,
       per:{}, tdy:{}, lastMs:0, lastAction:"" });
   }
-  var tday = utcDay(Date.now());
+  var tday = anxDay(Date.now());
   function tdy(x, site){ return x.tdy[site] || (x.tdy[site] = { minutes:0, actions:0 }); }
   rows.forEach(function(u){
     var x = get(u.email);
@@ -3199,10 +3205,12 @@ function chartHtml(P, j){
   var keys = Object.keys(P.byDay).sort();
   if (!keys.length) return '<p class="anx-empty">No active time recorded in this window yet.</p>';
   /* from the first day with data (or the window's start) to today, every day shown */
-  var end = new Date(), days = [];
-  var startMs = Math.max(Date.parse(keys[0] + "T00:00:00Z"), Date.now() - (j.days - 1) * 86400000);
-  for (var t = Date.parse(new Date(startMs).toISOString().slice(0, 10) + "T00:00:00Z"); t <= end.getTime(); t += 86400000)
-    days.push(new Date(t).toISOString().slice(0, 10));
+  var days = [], todayKey = anxDay(Date.now()), from = keys[0] > sinceDay(j.days) ? keys[0] : sinceDay(j.days);
+  for (var t = Date.parse(from + "T12:00:00Z"); ; t += 86400000){
+    var dk = new Date(t).toISOString().slice(0, 10);
+    if (dk > todayKey) break;
+    days.push(dk);
+  }
   var max = 0;
   days.forEach(function(d){ max = Math.max(max, (P.byDay[d] || {}).minutes || 0); });
   var top = max <= 60 ? 60 : Math.ceil(max / 60) * 60;           /* a whole-hour top line */
@@ -3230,7 +3238,7 @@ function renderAnalytics(j, presence){
   var rows = j.rows || [];
   var tools = buildToolRows(rows, P), people = sortPeople(buildPeople(rows, P));
   var totMins;
-  var oneDay = j.days === 1;                /* "Today": since midnight UTC */
+  var oneDay = j.days === 1;                /* "Today": since midnight Eastern */
   var span = j.days >= 400 ? "all time" : oneDay ? "today" : "last " + j.days + " days";
 
   /* ----- headline totals ----- */
@@ -3291,7 +3299,7 @@ function renderAnalytics(j, presence){
   }
   var tdLabel = { 1:"Today", 7:"7d", 30:"30d", 90:"90d" };
   h += '<div class="ux-sec"><h3>By tool</h3><span class="hint">' +
-       (TD === 1 ? "today (since midnight UTC)" : "last " + TD + " days") + '</span>' +
+       (TD === 1 ? "today (since midnight Eastern)" : "last " + TD + " days") + '</span>' +
        '<span class="anx-range ux-seg" id="uxToolDays">' + [1, 7, 30, 90].map(function(d){
          return '<button type="button" data-d="' + d + '"' + (d === anxToolDays ? ' class="on"' : '') + '>' + tdLabel[d] + '</button>';
        }).join('') + '</span></div>' + toolNote;
@@ -3331,7 +3339,7 @@ function renderAnalytics(j, presence){
   if (oneDay) cols = cols.filter(function(c){ return ["today","week","days"].indexOf(c[0]) < 0; });
   var ncol = cols.length;
   var tips = { minutes:"Minutes any tool was open, visible and in use - two tools at once count once",
-               today:"Active time since midnight UTC", week:"Active time over the last 7 days",
+               today:"Active time since midnight Eastern", week:"Active time over the last 7 days",
                days:"Days with any activity in the window", actions:"Logged events across every tool",
                main:"The tool they spent the most time in", lastMs:"Most recent activity, and what it was" };
   h += '<div class="ux-sec"><h3>By person</h3><span class="hint">' + span + ' \u00B7 click a person for what they used today \u00B7 click a heading to sort</span></div>' +
@@ -3382,7 +3390,8 @@ function renderAnalytics(j, presence){
        '<b>Actions</b><span>Logged events \u2014 loads, searches, edits, downloads. The same action from the same person ' +
        'within a minute counts once, so read these as activity levels, not exact clicks. Sign-ins and the spin game are left out.</span>' +
        '<b>Opened from GreyHub</b><span>Clicks on a tool\u2019s link here. For the tools that do not check in, it is the only measure.</span>' +
-       '<b>Days</b><span>Midnight to midnight UTC (8pm Eastern).</span></div>';
+       '<b>Days</b><span>Midnight to midnight Eastern. Days before 29 Dec 2026 were cut at midnight UTC ' +
+       '(7pm Eastern), so evening use before then can sit on the following day.</span></div>';
 
   document.getElementById("anxBody").innerHTML = h;
   document.getElementById("anxSub").textContent = humans.length + " people \u00B7 " + span +
